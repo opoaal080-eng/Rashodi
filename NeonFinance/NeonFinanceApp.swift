@@ -1,10 +1,13 @@
 import SwiftUI
 import Foundation
 import UniformTypeIdentifiers
+import AppIntents
+import CryptoKit
 
 // MARK: - Data
 struct Entry: Identifiable, Codable {
     var id = UUID(); var title: String; var amount: Double; var category: String; var date: Date; var income: Bool
+    var sberImported: Bool? = nil; var sberCard: String? = nil
 }
 struct Goal: Identifiable, Codable {
     var id = UUID(); var title: String; var target: Double; var saved: Double = 0; var symbol: String; var deadline: Date?
@@ -14,6 +17,7 @@ struct Limit: Identifiable, Codable {
 }
 struct Snapshot: Codable {
     var entries: [Entry] = []; var goals: [Goal] = []; var limits: [Limit] = []; var currency: String = "RUB"
+    var sber: SberState? = nil
 }
 let expenseCategories = ["Продукты", "Кафе", "Транспорт", "Покупки", "Развлечения", "Дом", "Здоровье", "Подписки", "Другое"]
 let incomeCategories = ["Зарплата", "Подработка", "Подарки", "Другое"]
@@ -36,6 +40,7 @@ func number(_ s: String) -> Double? {
     guard let n = Double(clean), n.isFinite, n >= 0.01, n <= 1_000_000_000_000 else { return nil }; return (n * 100).rounded() / 100
 }
 @MainActor final class Ledger: ObservableObject {
+    static let shared = Ledger()
     @Published var data: Snapshot { didSet { persist() } }
     private let url: URL
     @Published var storageError: String?
@@ -95,7 +100,7 @@ struct Screen<Content: View>: View {
 }
 struct EntryRow: View {
     @EnvironmentObject var ledger: Ledger; var entry: Entry
-    var body: some View { HStack(spacing: 12) { RoundIcon(symbol: catIcon(entry.category), color: entry.income ? neon : catColor(entry.category)); VStack(alignment: .leading, spacing: 5) { Text(entry.title).font(.system(size: 15, weight: .semibold)).lineLimit(1); Text("\(entry.category) · \(entry.date.formatted(.dateTime.day().month().locale(Locale(identifier: "ru_RU"))))").font(.caption).foregroundStyle(muted) }; Spacer(); Text((entry.income ? "+" : "−") + ledger.money(entry.amount)).font(.system(size: 15, weight: .bold)).monospacedDigit().foregroundStyle(entry.income ? neon : .white).lineLimit(1).minimumScaleFactor(0.65) } }
+    var body: some View { HStack(spacing: 12) { RoundIcon(symbol: catIcon(entry.category), color: entry.income ? neon : catColor(entry.category)); VStack(alignment: .leading, spacing: 5) { Text(entry.title).font(.system(size: 15, weight: .semibold)).lineLimit(1); Text("\(entry.category) · \(entry.date.formatted(.dateTime.day().month().locale(Locale(identifier: "ru_RU"))))" + (entry.sberImported == true ? " · Сбер" + (entry.sberCard.map { " •" + $0 } ?? "") : "")).font(.caption).foregroundStyle(muted) }; Spacer(); Text((entry.income ? "+" : "−") + ledger.money(entry.amount)).font(.system(size: 15, weight: .bold)).monospacedDigit().foregroundStyle(entry.income ? neon : .white).lineLimit(1).minimumScaleFactor(0.65) } }
 }
 struct MonthPicker: View {
     @Binding var month: Date
@@ -104,7 +109,7 @@ struct MonthPicker: View {
 }
 
 enum Tab: String, CaseIterable { case home = "Главная", history = "Операции", goals = "Цели", budget = "Бюджет", stats = "Аналитика"; var icon: String { switch self { case .home: return "square.grid.2x2"; case .history: return "arrow.left.arrow.right"; case .goals: return "target"; case .budget: return "wallet.pass"; case .stats: return "chart.bar.xaxis" } } }
-@main struct NeonFinanceApp: App { @StateObject private var ledger = Ledger(); var body: some Scene { WindowGroup { RootView().environmentObject(ledger).preferredColorScheme(.dark) } } }
+@main @MainActor struct NeonFinanceApp: App { @StateObject private var ledger = Ledger.shared; var body: some Scene { WindowGroup { RootView().environmentObject(ledger).preferredColorScheme(.dark) } } }
 struct RootView: View {
     @EnvironmentObject var ledger: Ledger; @State private var tab: Tab = .home; @State private var add = false; @State private var settings = false
     var body: some View { ZStack { switch tab { case .home: HomeView(add: { add = true }, settings: { settings = true }, history: { tab = .history }); case .history: HistoryView(add: { add = true }); case .goals: GoalsView(); case .budget: BudgetView(); case .stats: StatsView() } }.safeAreaInset(edge: .bottom, spacing: 0) { HStack(spacing: 0) { ForEach(Tab.allCases, id: \.self) { item in Button { withAnimation(.easeInOut(duration: 0.18)) { tab = item } } label: { VStack(spacing: 5) { Image(systemName: item.icon).font(.system(size: 21, weight: tab == item ? .semibold : .regular)).frame(height: 26); Text(item.rawValue).font(.system(size: 10, weight: tab == item ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.75) }.foregroundStyle(tab == item ? neon : muted).frame(maxWidth: .infinity).padding(.vertical, 9).background { if tab == item { RoundedRectangle(cornerRadius: 15).fill(neon.opacity(0.09)) } } }.buttonStyle(.plain).accessibilityAddTraits(tab == item ? .isSelected : []) } }.padding(6).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24)).overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.09)) }.padding(.horizontal, 12).padding(.bottom, 3) }.sheet(isPresented: $add) { EntryEditor() }.sheet(isPresented: $settings) { SettingsView() }.alert("Хранилище", isPresented: Binding(get: { ledger.storageError != nil }, set: { if !$0 { ledger.storageError = nil } })) { Button("OK") { ledger.storageError = nil } } message: { Text(ledger.storageError ?? "") } }
@@ -151,7 +156,7 @@ struct EditorShell<Content: View>: View {
 struct Field: View { var title: String; var placeholder: String; @Binding var value: String; var numeric = false; var body: some View { VStack(alignment: .leading, spacing: 7) { Text(title).font(.caption.weight(.semibold)).foregroundStyle(muted); TextField(placeholder, text: $value).keyboardType(numeric ? .decimalPad : .default).font(.title3.weight(.semibold)).padding(15).background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 13)) } } }
 struct EntryEditor: View {
     @EnvironmentObject var ledger: Ledger; @Environment(\.dismiss) var dismiss; var existing: Entry? = nil; @State private var title = ""; @State private var amount = ""; @State private var category = expenseCategories[0]; @State private var date = Date(); @State private var income = false
-    var body: some View { EditorShell(title: existing == nil ? "Новая операция" : "Изменить операцию") { HStack { ForEach([false, true], id: \.self) { type in Button { if income != type { income = type; category = (type ? incomeCategories : expenseCategories)[0] } } label: { Text(type ? "Доход" : "Расход").font(.headline).frame(maxWidth: .infinity).padding(13).foregroundStyle(income == type ? .black : .white).background(income == type ? neon : surface, in: Capsule()) }.buttonStyle(.plain) } }; Panel { Field(title: "Сумма", placeholder: "0", value: $amount, numeric: true); Field(title: "Название (необязательно)", placeholder: "Например, кофе", value: $title); Picker("Категория", selection: $category) { ForEach(income ? incomeCategories : expenseCategories, id: \.self) { Text($0) } }.tint(neon); DatePicker("Дата", selection: $date, displayedComponents: .date).tint(neon) }; AccentButton(title: "Сохранить") { guard let amount = number(amount) else { return }; let cleaned = title.trimmingCharacters(in: .whitespacesAndNewlines); let entry = Entry(id: existing?.id ?? UUID(), title: cleaned.isEmpty ? category : cleaned, amount: amount, category: category, date: date, income: income); if let index = ledger.data.entries.firstIndex(where: { $0.id == entry.id }) { ledger.data.entries[index] = entry } else { ledger.data.entries.append(entry) }; dismiss() }.opacity(number(amount) == nil ? 0.4 : 1).disabled(number(amount) == nil) }.onAppear { if let existing { title = existing.title; amount = String(existing.amount); category = existing.category; date = existing.date; income = existing.income } } }
+    var body: some View { EditorShell(title: existing == nil ? "Новая операция" : "Изменить операцию") { HStack { ForEach([false, true], id: \.self) { type in Button { if income != type { income = type; category = (type ? incomeCategories : expenseCategories)[0] } } label: { Text(type ? "Доход" : "Расход").font(.headline).frame(maxWidth: .infinity).padding(13).foregroundStyle(income == type ? .black : .white).background(income == type ? neon : surface, in: Capsule()) }.buttonStyle(.plain) } }; Panel { Field(title: "Сумма", placeholder: "0", value: $amount, numeric: true); Field(title: "Название (необязательно)", placeholder: "Например, кофе", value: $title); Picker("Категория", selection: $category) { ForEach(income ? incomeCategories : expenseCategories, id: \.self) { Text($0) } }.tint(neon); DatePicker("Дата", selection: $date, displayedComponents: .date).tint(neon) }; AccentButton(title: "Сохранить") { guard let amount = number(amount) else { return }; let cleaned = title.trimmingCharacters(in: .whitespacesAndNewlines); let entry = Entry(id: existing?.id ?? UUID(), title: cleaned.isEmpty ? category : cleaned, amount: amount, category: category, date: date, income: income, sberImported: existing?.sberImported, sberCard: existing?.sberCard); if let index = ledger.data.entries.firstIndex(where: { $0.id == entry.id }) { ledger.data.entries[index] = entry } else { ledger.data.entries.append(entry) }; dismiss() }.opacity(number(amount) == nil ? 0.4 : 1).disabled(number(amount) == nil) }.onAppear { if let existing { title = existing.title; amount = String(existing.amount); category = existing.category; date = existing.date; income = existing.income } } }
 }
 struct GoalEditor: View {
     @EnvironmentObject var ledger: Ledger; @Environment(\.dismiss) var dismiss; var existing: Goal? = nil; @State private var title = ""; @State private var target = ""; @State private var symbol = symbols[0]; @State private var withDate = false; @State private var deadline = Date()
@@ -170,5 +175,168 @@ struct LimitEditor: View {
 }
 struct SettingsView: View {
     @EnvironmentObject var ledger: Ledger; @State private var backup: URL?; @State private var importing = false; @State private var reset = false; @State private var confirmImport = false; @State private var importError: String?; @State private var pendingURL: URL?
-    var body: some View { EditorShell(title: "Настройки") { Panel { Text("Валюта").font(.headline); Picker("Валюта", selection: $ledger.data.currency) { Text("Рубли (₽)").tag("RUB"); Text("Доллары ($)").tag("USD"); Text("Евро (€)").tag("EUR") }.tint(neon).disabled(!ledger.data.entries.isEmpty || !ledger.data.goals.isEmpty || !ledger.data.limits.isEmpty); Text("Валюту можно выбрать до ввода данных. Конвертация не выполняется.").font(.caption).foregroundStyle(muted) }; Panel { Text("Ваши данные").font(.headline); Button { backup = ledger.export() } label: { Label("Подготовить резервную копию", systemImage: "square.and.arrow.up").foregroundStyle(neon) }; if let backup { ShareLink(item: backup) { Label("Поделиться файлом JSON", systemImage: "square.and.arrow.up.on.square").foregroundStyle(neon) } }; Button { importing = true } label: { Label("Восстановить из копии", systemImage: "square.and.arrow.down").foregroundStyle(neon) }; Divider(); Button(role: .destructive) { reset = true } label: { Label("Очистить все данные", systemImage: "trash") }; Text("Данные сохраняются на iPhone. Банковской синхронизации и передачи на сервер нет.").font(.caption).foregroundStyle(muted) }; Panel { Text("NEON / FINANCE").font(.system(.headline, design: .monospaced)).foregroundStyle(neon); Text("Версия 1.0 · Локальный учёт финансов").font(.caption).foregroundStyle(muted) } }.fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in switch result { case .success(let url): pendingURL = url; confirmImport = true; case .failure(let e): importError = e.localizedDescription } }.confirmationDialog("Заменить текущие данные резервной копией?", isPresented: $confirmImport, titleVisibility: .visible) { Button("Восстановить", role: .destructive) { if let url = pendingURL { do { try ledger.restore(url); backup = nil } catch { importError = error.localizedDescription } }; pendingURL = nil } }.confirmationDialog("Удалить все операции, цели и бюджеты?", isPresented: $reset, titleVisibility: .visible) { Button("Удалить всё", role: .destructive) { ledger.data = Snapshot(); backup = nil } }.alert("Ошибка импорта", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) { Button("OK") { importError = nil } } message: { Text(importError ?? "") } }
+    var body: some View { EditorShell(title: "Настройки") { SberSettingsPanel(); Panel { Text("Валюта").font(.headline); Picker("Валюта", selection: $ledger.data.currency) { Text("Рубли (₽)").tag("RUB"); Text("Доллары ($)").tag("USD"); Text("Евро (€)").tag("EUR") }.tint(neon).disabled(!ledger.data.entries.isEmpty || !ledger.data.goals.isEmpty || !ledger.data.limits.isEmpty); Text("Валюту можно выбрать до ввода данных. Конвертация не выполняется.").font(.caption).foregroundStyle(muted) }; Panel { Text("Ваши данные").font(.headline); Button { backup = ledger.export() } label: { Label("Подготовить резервную копию", systemImage: "square.and.arrow.up").foregroundStyle(neon) }; if let backup { ShareLink(item: backup) { Label("Поделиться файлом JSON", systemImage: "square.and.arrow.up.on.square").foregroundStyle(neon) } }; Button { importing = true } label: { Label("Восстановить из копии", systemImage: "square.and.arrow.down").foregroundStyle(neon) }; Divider(); Button(role: .destructive) { reset = true } label: { Label("Очистить все данные", systemImage: "trash") }; Text("Данные сохраняются на iPhone. Импорт Сбербанка выполняется локально через «Команды». Прямого подключения к банковскому счёту нет.").font(.caption).foregroundStyle(muted) }; Panel { Text("NEON / FINANCE").font(.system(.headline, design: .monospaced)).foregroundStyle(neon); Text("Версия 1.1 · Локальный учёт финансов").font(.caption).foregroundStyle(muted) } }.fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in switch result { case .success(let url): pendingURL = url; confirmImport = true; case .failure(let e): importError = e.localizedDescription } }.confirmationDialog("Заменить текущие данные резервной копией?", isPresented: $confirmImport, titleVisibility: .visible) { Button("Восстановить", role: .destructive) { if let url = pendingURL { do { try ledger.restore(url); backup = nil } catch { importError = error.localizedDescription } }; pendingURL = nil } }.confirmationDialog("Удалить все операции, цели и бюджеты?", isPresented: $reset, titleVisibility: .visible) { Button("Удалить всё", role: .destructive) { ledger.data = Snapshot(); backup = nil } }.alert("Ошибка импорта", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) { Button("OK") { importError = nil } } message: { Text(importError ?? "") } }
+}
+
+
+// MARK: - Sber SMS import
+struct SberCard: Codable {
+    var balance: Double
+    var date: Date
+}
+struct SberState: Codable {
+    var enabled = false
+    var recent: [String: Date] = [:]
+    var cards: [String: SberCard] = [:]
+    var lastImport: Date? = nil
+}
+struct SberOperation {
+    var amount: Double
+    var income: Bool
+    var title: String
+    var category: String
+    var card: String?
+    var balance: Double?
+}
+enum SberSMS {
+    static func match(_ pattern: String, _ text: String) -> [String]? {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+              let m = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+        return (0..<m.numberOfRanges).map { index in
+            guard let r = Range(m.range(at: index), in: text) else { return "" }
+            return String(text[r])
+        }
+    }
+    static func normalize(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{00a0}", with: " ")
+            .replacingOccurrences(of: "\u{202f}", with: " ")
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    static let digits = #"(?:\d{1,3}(?: \d{3})+|\d+)(?:[.,]\d{1,2})?"#
+    static let currency = #"\s*(?:₽|руб(?:лей|ля|ль)?\.?|р\.?|RUB|R)(?![\p{L}])"#
+    static func category(_ text: String, income: Bool) -> String {
+        if income { return match(#"зарплат|аванс|заработн"#, text) == nil ? "Другое" : "Зарплата" }
+        let rules: [(String, String)] = [
+            (#"пят[её]рочка|магнит|перекр[её]сток|лента|вкусвилл|дикси|ашан|окей|самокат|lavka|perekrestok|magnit|grocery|supermarket"#, "Продукты"),
+            (#"кофе|coffee|cafe|кафе|ресторан|бургер|burger|kfc|ростикс|dodo|додо|pizza"#, "Кафе"),
+            (#"такси|taxi|метро|metro|бензин|азс|fuel|parking|парковк|транспорт|ржд|rzd"#, "Транспорт"),
+            (#"аптек|pharma|клиник|здоровье"#, "Здоровье"),
+            (#"ozon|wildberries|вайлдберриз|озон|market|маркет"#, "Покупки"),
+            (#"steam|кинопоиск|кинотеатр|cinema|game"#, "Развлечения"),
+            (#"подписка|subscription|apple\.com/bill|spotify"#, "Подписки"),
+            (#"жкх|электроэнерг|коммуналь"#, "Дом")
+        ]
+        return rules.first { match($0.0, text) != nil }?.1 ?? "Другое"
+    }
+    static func parse(_ raw: String) -> SberOperation? {
+        guard raw.count <= 2000 else { return nil }
+        let text = normalize(raw)
+        guard !text.isEmpty,
+              match(#"\b(?:код|пароль|otp|pin|cvv|cvc)\b|не сообщайте|не называйте|подтвердите|для подтверждения|отказ|отклон[её]н|не выполнен|не соверш[её]н|не прош[её]л|не удалось|недостаточно|не хватает|ожидает подтверждения|отмен[её]н|заблокирован|запрос на перевод|перевод между своими|между вашими счетами"#, text) == nil else { return nil }
+        // Split off balance before looking for the transaction amount.
+        let balancePattern = #"(?:баланс|остаток|доступно)\s*:?\s*(-?"# + digits + ")" + currency
+        let balanceText = match(balancePattern, text)?[1]
+        let balance = balanceText.flatMap { Double($0.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: ".")) }.flatMap { $0.isFinite && abs($0) <= 1_000_000_000_000 ? $0 : nil }
+        let balanceRegex = try? NSRegularExpression(pattern: #"(?i)\b(?:баланс|остаток|доступно)\s*:?"#)
+        let balanceRange = balanceRegex?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)).flatMap { Range($0.range, in: text) }
+        let operationText = balanceRange.map { String(text[..<$0.lowerBound]) } ?? text
+        let card = match(#"(?:карта|сч[её]т|mir|мир|visa|mastercard|maestro|ecmc|mcard|[••*]{1,})\s*[*•-]*\s*(\d{4})(?!\d)"#, text)?[1]
+        let incoming = #"(?<![\p{L}])(?:зачисление|пополнение|поступление|возврат|входящий перевод|перевод от|получен перевод|зачислено|поступило)(?![\p{L}])"#
+        let outgoing = #"(?<![\p{L}])(?:покупка|оплата|списание|снятие наличных|выдача наличных|перевод(?: по СБП| на карту| получателю)?|исходящий перевод|списано)(?![\p{L}])"#
+        let income = match(incoming, operationText) != nil
+        let action = income ? incoming : outgoing
+        guard let actionText = match(action, operationText)?.first,
+              let parts = match(action + #"\s*:?\s*(?:на сумму\s*)?([+-]?"# + digits + ")" + currency + #"(.*)$"#, operationText)
+                ?? match(action + #"[^₽]{0,80}?\s([+-]?"# + digits + ")" + currency + #"(.*)$"#, operationText)
+        else { return nil }
+        guard let amount = number(parts[1].replacingOccurrences(of: "+", with: "").replacingOccurrences(of: "-", with: "")) else { return nil }
+        var merchant = parts[2].trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":;.,-")))
+        merchant = merchant.replacingOccurrences(of: #"^\d{1,2}[.:]\d{2}(?:[.:]\d{2,4})?\s*"#, with: "", options: .regularExpression)
+        if merchant.count > 70 { merchant = String(merchant.prefix(70)) }
+        let title = merchant.isEmpty ? "Сбер · " + actionText.capitalized : merchant
+        return SberOperation(amount: amount, income: income, title: title, category: category(merchant, income: income), card: card, balance: balance)
+    }
+}
+@MainActor extension Ledger {
+    func importSberSMS(_ text: String) -> String {
+        guard data.currency == "RUB" else { return "Импорт доступен только для рублёвого учёта." }
+        guard storageError == nil else { return "Ошибка чтения хранилища. Импорт остановлен." }
+        guard var state = data.sber, state.enabled else { return "Включите импорт Сбера в настройках." }
+        guard let operation = SberSMS.parse(text) else { return "Пропущено: нет подтверждённой операции." }
+        let now = Date()
+        let fingerprint = SHA256.hash(data: Data(SberSMS.normalize(text).lowercased().utf8)).map { String(format: "%02x", $0) }.joined()
+        // Identical SMS with a balance: deduplicate for 24 hours; without a balance: 2 minutes.
+        let window: TimeInterval = operation.balance == nil ? 120 : 86400
+        state.recent = state.recent.filter { now.timeIntervalSince($0.value) < 86400 }
+        if let seen = state.recent[fingerprint], now.timeIntervalSince(seen) < window { return "Повторная SMS пропущена." }
+        state.recent[fingerprint] = now
+        if let card = operation.card, let balance = operation.balance {
+            state.cards[card] = SberCard(balance: balance, date: now)
+        }
+        state.lastImport = now
+        var next = data
+        next.entries.append(Entry(title: operation.title, amount: operation.amount, category: operation.category, date: now, income: operation.income, sberImported: true, sberCard: operation.card))
+        next.sber = state
+        data = next
+        if storageError != nil { return "Ошибка сохранения операции." }
+        return "Добавлено: " + (operation.income ? "+" : "−") + money(operation.amount)
+    }
+}
+struct ImportSberSMSIntent: AppIntent {
+    static var title: LocalizedStringResource = "Импорт SMS Сбербанк"
+    static var description = IntentDescription("Добавляет подтверждённую операцию из SMS 900 в Neon Finance. Не сохраняет SMS целиком.")
+    static var openAppWhenRun = false
+    @Parameter(title: "Текст SMS") var sms: String
+    static var parameterSummary: some ParameterSummary { Summary("Импортировать \(\.$sms)") }
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        .result(value: Ledger.shared.importSberSMS(sms))
+    }
+}
+struct SberSettingsPanel: View {
+    @EnvironmentObject var ledger: Ledger
+    @State private var test = ""
+    @State private var result: String?
+    var body: some View {
+        Panel {
+            HStack {
+                RoundIcon(symbol: "building.columns.fill")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Сбербанк").font(.headline)
+                    Text("SMS с номера 900").font(.caption).foregroundStyle(muted)
+                }
+                Spacer()
+            }
+            Toggle("Автоимпорт", isOn: Binding(get: { ledger.data.sber?.enabled ?? false }, set: { value in
+                var state = ledger.data.sber ?? SberState()
+                state.enabled = value
+                ledger.data.sber = state
+            })).tint(neon).disabled(ledger.data.currency != "RUB")
+            Text("Настройте один раз в приложении «Команды»: Автоматизация → Сообщение → Отправитель 900 → Запускать немедленно → Новая автоматизация → Neon Finance → Импорт SMS Сбербанк. В поле «Текст SMS» передайте текст полученного сообщения (входные данные автоматизации).").font(.caption).foregroundStyle(muted)
+            Text("Уведомления об отказах, недостатке средств, отмене и коды подтверждения пропускаются. SMS целиком не сохраняются и не отправляются на сервер.").font(.caption).foregroundStyle(muted)
+            if let last = ledger.data.sber?.lastImport { Text("Последний импорт: " + last.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(neon) }
+            if let cards = ledger.data.sber?.cards, !cards.isEmpty {
+                Divider()
+                Text("Последние остатки из SMS").font(.subheadline.bold())
+                ForEach(cards.keys.sorted(), id: \.self) { key in
+                    if let item = cards[key] {
+                        HStack { Text("••" + key); Spacer(); Text((item.balance < 0 ? "−" : "") + ledger.money(item.balance)).bold() }
+                        Text(item.date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(muted)
+                    }
+                }
+                Text("Это справочные остатки, а не онлайн-баланс. Они не суммируются с общим балансом приложения.").font(.caption).foregroundStyle(muted)
+            }
+            Divider()
+            Text("Проверка распознавания").font(.subheadline.bold())
+            TextField("Вставьте пример SMS без кодов", text: $test, axis: .vertical)
+                .lineLimit(2...5).padding(10).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+            Button("Проверить без сохранения") {
+                if let op = SberSMS.parse(test) {
+                    result = (op.income ? "+" : "−") + ledger.money(op.amount) + " · " + op.category + " · " + op.title
+                } else { result = "Пропущено: нет подтверждённой операции." }
+                test = ""
+            }.foregroundStyle(neon).disabled(test.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if let result { Text(result).font(.caption).foregroundStyle(muted) }
+        }
+    }
 }
