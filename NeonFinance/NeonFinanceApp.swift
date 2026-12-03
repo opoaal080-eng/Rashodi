@@ -175,7 +175,7 @@ struct LimitEditor: View {
 }
 struct SettingsView: View {
     @EnvironmentObject var ledger: Ledger; @State private var backup: URL?; @State private var importing = false; @State private var reset = false; @State private var confirmImport = false; @State private var importError: String?; @State private var pendingURL: URL?
-    var body: some View { EditorShell(title: "Настройки") { SberSettingsPanel(); Panel { Text("Валюта").font(.headline); Picker("Валюта", selection: $ledger.data.currency) { Text("Рубли (₽)").tag("RUB"); Text("Доллары ($)").tag("USD"); Text("Евро (€)").tag("EUR") }.tint(neon).disabled(!ledger.data.entries.isEmpty || !ledger.data.goals.isEmpty || !ledger.data.limits.isEmpty); Text("Валюту можно выбрать до ввода данных. Конвертация не выполняется.").font(.caption).foregroundStyle(muted) }; Panel { Text("Ваши данные").font(.headline); Button { backup = ledger.export() } label: { Label("Подготовить резервную копию", systemImage: "square.and.arrow.up").foregroundStyle(neon) }; if let backup { ShareLink(item: backup) { Label("Поделиться файлом JSON", systemImage: "square.and.arrow.up.on.square").foregroundStyle(neon) } }; Button { importing = true } label: { Label("Восстановить из копии", systemImage: "square.and.arrow.down").foregroundStyle(neon) }; Divider(); Button(role: .destructive) { reset = true } label: { Label("Очистить все данные", systemImage: "trash") }; Text("Данные сохраняются на iPhone. Импорт Сбербанка выполняется локально через «Команды». Прямого подключения к банковскому счёту нет.").font(.caption).foregroundStyle(muted) }; Panel { Text("NEON / FINANCE").font(.system(.headline, design: .monospaced)).foregroundStyle(neon); Text("Версия 1.1 · Локальный учёт финансов").font(.caption).foregroundStyle(muted) } }.fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in switch result { case .success(let url): pendingURL = url; confirmImport = true; case .failure(let e): importError = e.localizedDescription } }.confirmationDialog("Заменить текущие данные резервной копией?", isPresented: $confirmImport, titleVisibility: .visible) { Button("Восстановить", role: .destructive) { if let url = pendingURL { do { try ledger.restore(url); backup = nil } catch { importError = error.localizedDescription } }; pendingURL = nil } }.confirmationDialog("Удалить все операции, цели и бюджеты?", isPresented: $reset, titleVisibility: .visible) { Button("Удалить всё", role: .destructive) { ledger.data = Snapshot(); backup = nil } }.alert("Ошибка импорта", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) { Button("OK") { importError = nil } } message: { Text(importError ?? "") } }
+    var body: some View { EditorShell(title: "Настройки") { SberSettingsPanel(); Panel { Text("Валюта").font(.headline); Picker("Валюта", selection: $ledger.data.currency) { Text("Рубли (₽)").tag("RUB"); Text("Доллары ($)").tag("USD"); Text("Евро (€)").tag("EUR") }.tint(neon).disabled(!ledger.data.entries.isEmpty || !ledger.data.goals.isEmpty || !ledger.data.limits.isEmpty); Text("Валюту можно выбрать до ввода данных. Конвертация не выполняется.").font(.caption).foregroundStyle(muted) }; Panel { Text("Ваши данные").font(.headline); Button { backup = ledger.export() } label: { Label("Подготовить резервную копию", systemImage: "square.and.arrow.up").foregroundStyle(neon) }; if let backup { ShareLink(item: backup) { Label("Поделиться файлом JSON", systemImage: "square.and.arrow.up.on.square").foregroundStyle(neon) } }; Button { importing = true } label: { Label("Восстановить из копии", systemImage: "square.and.arrow.down").foregroundStyle(neon) }; Divider(); Button(role: .destructive) { reset = true } label: { Label("Очистить все данные", systemImage: "trash") }; Text("Данные сохраняются на iPhone. Импорт Сбербанка выполняется локально через «Команды». Прямого подключения к банковскому счёту нет.").font(.caption).foregroundStyle(muted) }; Panel { Text("NEON / FINANCE").font(.system(.headline, design: .monospaced)).foregroundStyle(neon); Text("Версия 1.2 · Локальный учёт финансов").font(.caption).foregroundStyle(muted) } }.fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in switch result { case .success(let url): pendingURL = url; confirmImport = true; case .failure(let e): importError = e.localizedDescription } }.confirmationDialog("Заменить текущие данные резервной копией?", isPresented: $confirmImport, titleVisibility: .visible) { Button("Восстановить", role: .destructive) { if let url = pendingURL { do { try ledger.restore(url); backup = nil } catch { importError = error.localizedDescription } }; pendingURL = nil } }.confirmationDialog("Удалить все операции, цели и бюджеты?", isPresented: $reset, titleVisibility: .visible) { Button("Удалить всё", role: .destructive) { ledger.data = Snapshot(); backup = nil } }.alert("Ошибка импорта", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) { Button("OK") { importError = nil } } message: { Text(importError ?? "") } }
 }
 
 
@@ -242,15 +242,31 @@ enum SberSMS {
         let balanceRange = balanceRegex?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)).flatMap { Range($0.range, in: text) }
         let operationText = balanceRange.map { String(text[..<$0.lowerBound]) } ?? text
         let card = match(#"(?:карта|сч[её]т|mir|мир|visa|mastercard|maestro|ecmc|mcard|[••*]{1,})\s*[*•-]*\s*(\d{4})(?!\d)"#, text)?[1]
-        let incoming = #"(?<![\p{L}])(?:зачисление|пополнение|поступление|возврат|входящий перевод|перевод от|получен перевод|зачислено|поступило)(?![\p{L}])"#
-        let outgoing = #"(?<![\p{L}])(?:покупка|оплата|списание|снятие наличных|выдача наличных|перевод(?: по СБП| на карту| получателю)?|исходящий перевод|списано)(?![\p{L}])"#
-        let income = match(incoming, operationText) != nil
-        let action = income ? incoming : outgoing
+        // Transfer direction is not implied by the word "перевод" alone.
+        let incoming = #"(?<![\p{L}])(?:зачисление|пополнение|поступление|возврат|входящий перевод|перевод от|получен перевод|получили перевод|вам перевели|вам поступил перевод|зачислено|поступило)(?![\p{L}])"#
+        let outgoing = #"(?<![\p{L}])(?:покупка|оплата|списание|снятие наличных|выдача наличных|исходящий перевод|перевод получателю|отправлен перевод|вы перевели|списано)(?![\p{L}])"#
+        let transfer = #"(?<![\p{L}])перевод(?: по СБП)?(?![\p{L}])"#
+        let action = "(?:" + incoming + "|" + outgoing + "|" + transfer + ")"
+        let signedAmount = #"([+−–-]?\s*"# + digits + ")"
         guard let actionText = match(action, operationText)?.first,
-              let parts = match(action + #"\s*:?\s*(?:на сумму\s*)?([+-]?"# + digits + ")" + currency + #"(.*)$"#, operationText)
-                ?? match(action + #"[^₽]{0,80}?\s([+-]?"# + digits + ")" + currency + #"(.*)$"#, operationText)
+              let parts = match(action + #"\s*:?\s*(?:на сумму\s*)?"# + signedAmount + currency + #"(.*)$"#, operationText)
+                ?? match(action + #"[^₽]{0,80}?\s"# + signedAmount + currency + #"(.*)$"#, operationText)
         else { return nil }
-        guard let amount = number(parts[1].replacingOccurrences(of: "+", with: "").replacingOccurrences(of: "-", with: "")) else { return nil }
+        let amountText = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
+        let positiveSign = amountText.hasPrefix("+")
+        let negativeSign = amountText.hasPrefix("-") || amountText.hasPrefix("−") || amountText.hasPrefix("–")
+        let explicitIncome = match(incoming, operationText) != nil
+        let explicitExpense = match(outgoing, operationText) != nil
+        let isTransfer = match(transfer, operationText) != nil
+        let fromSender = isTransfer && (match(#"^\s*[:;.,-]?\s*(?:от(?![\p{L}])|отправитель\s*:)"#, parts[2]) != nil || match(#"перевод(?: по СБП)?\s+от(?![\p{L}])"#, operationText) != nil)
+        let toRecipient = isTransfer && (match(#"^\s*[:;.,-]?\s*(?:кому\s*:|получатель\s*:|получателю(?![\p{L}])|для(?![\p{L}]))"#, parts[2]) != nil || match(#"перевод(?: по СБП)?\s+(?:с вашей карты|получателю|в пользу)"#, operationText) != nil)
+        let incomingEvidence = positiveSign || explicitIncome || fromSender
+        let outgoingEvidence = negativeSign || explicitExpense || toRecipient
+        // Contradictory or ambiguous transfers are not posted to the ledger.
+        guard incomingEvidence != outgoingEvidence else { return nil }
+        let income = incomingEvidence
+        let magnitude = amountText.trimmingCharacters(in: CharacterSet(charactersIn: "+−–- "))
+        guard let amount = number(magnitude) else { return nil }
         var merchant = parts[2].trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":;.,-")))
         merchant = merchant.replacingOccurrences(of: #"^\d{1,2}[.:]\d{2}(?:[.:]\d{2,4})?\s*"#, with: "", options: .regularExpression)
         if merchant.count > 70 { merchant = String(merchant.prefix(70)) }
