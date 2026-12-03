@@ -1,0 +1,28 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+  A10000000000000000000001 = {isa = PBXBuildFile; fileRef = A10000000000000000000011; };
+  A10000000000000000000002 = {isa = PBXBuildFile; fileRef = A10000000000000000000012; };
+  A10000000000000000000011 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeonFinanceApp.swift; sourceTree = "<group>"; };
+  A10000000000000000000012 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+  A10000000000000000000013 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NeonFinance.app; sourceTree = BUILT_PRODUCTS_DIR; };
+  A10000000000000000000021 = {isa = PBXGroup; children = (A10000000000000000000022, A10000000000000000000023); sourceTree = "<group>"; };
+  A10000000000000000000022 = {isa = PBXGroup; children = (A10000000000000000000011, A10000000000000000000012); path = NeonFinance; sourceTree = "<group>"; };
+  A10000000000000000000023 = {isa = PBXGroup; children = (A10000000000000000000013); name = Products; sourceTree = "<group>"; };
+  A10000000000000000000031 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001); runOnlyForDeploymentPostprocessing = 0; };
+  A10000000000000000000032 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000002); runOnlyForDeploymentPostprocessing = 0; };
+  A10000000000000000000033 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  A10000000000000000000040 = {isa = PBXNativeTarget; buildConfigurationList = A10000000000000000000052; buildPhases = (A10000000000000000000031,A10000000000000000000033,A10000000000000000000032); buildRules = (); dependencies = (); name = NeonFinance; productName = NeonFinance; productReference = A10000000000000000000013; productType = "com.apple.product-type.application"; };
+  A10000000000000000000041 = {isa = PBXProject; attributes = {LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; TargetAttributes = {A10000000000000000000040 = {CreatedOnToolsVersion = 16.0; }; }; }; buildConfigurationList = A10000000000000000000051; compatibilityVersion = "Xcode 14.0"; developmentRegion = ru; hasScannedForEncodings = 0; knownRegions = (ru, en, Base); mainGroup = A10000000000000000000021; productRefGroup = A10000000000000000000023; projectDirPath = ""; projectRoot = ""; targets = (A10000000000000000000040); };
+  A10000000000000000000051 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000061,A10000000000000000000062); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A10000000000000000000052 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000063,A10000000000000000000064); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A10000000000000000000061 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = dwarf; }; };
+  A10000000000000000000062 = {isa = XCBuildConfiguration; name = Release; buildSettings = {CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; SWIFT_COMPILATION_MODE = wholemodule; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; }; };
+  A10000000000000000000063 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Neon Finance"; INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance"; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait; MARKETING_VERSION = 1.0; PRODUCT_BUNDLE_IDENTIFIER = fun.nightwell.neonfinance; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; TARGETED_DEVICE_FAMILY = 1; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks"); }; };
+  A10000000000000000000064 = {isa = XCBuildConfiguration; name = Release; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Neon Finance"; INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance"; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait; MARKETING_VERSION = 1.0; PRODUCT_BUNDLE_IDENTIFIER = fun.nightwell.neonfinance; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; TARGETED_DEVICE_FAMILY = 1; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks"); }; };
+ };
+ rootObject = A10000000000000000000041;
+}

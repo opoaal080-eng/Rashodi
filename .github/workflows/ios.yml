@@ -3,10 +3,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - 'NeonFinance/**'
-      - 'NeonFinance.xcodeproj/**'
-      - '.github/workflows/ios.yml'
 permissions:
   contents: read
 jobs:
